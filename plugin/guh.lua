@@ -16,10 +16,26 @@ vim.api.nvim_create_autocmd('BufReadCmd', {
       return
     end
     vim.schedule(function()
+      local win = 0
       if vim.api.nvim_buf_is_valid(args.buf) then
+        -- Deleting a buffer closes its windows (and the tab, if it was the last window), e.g. when a
+        -- session restores "guh://…". So first swap a throwaway buffer into those windows; `:Guh` will
+        -- replace it ('bufhidden=wipe'). Needed anyway: the placeholder holds the name `:Guh` wants.
+        local wins = vim.fn.win_findbuf(args.buf)
+        if #wins > 0 then
+          local tmp = vim.api.nvim_create_buf(false, true)
+          vim.bo[tmp].bufhidden = 'wipe'
+          for _, w in ipairs(wins) do
+            vim.api.nvim_win_set_buf(w, tmp)
+          end
+          win = wins[1]
+        end
         vim.api.nvim_buf_delete(args.buf, { force = true }) -- Wipe the placeholder :edit created.
       end
-      vim.cmd('Guh ' .. vim.fn.fnameescape(args.match))
+      -- Run in the placeholder's window, which may not be the current one (e.g. a non-active tab).
+      vim.api.nvim_win_call(win, function()
+        vim.cmd('Guh ' .. vim.fn.fnameescape(args.match))
+      end)
     end)
   end,
 })
